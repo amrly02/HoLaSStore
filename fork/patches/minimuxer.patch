@@ -1,0 +1,35 @@
+diff --git a/Package.swift b/Package.swift
+index 9d2057d..6a5d087 100644
+--- a/Package.swift
++++ b/Package.swift
+@@ -25,8 +25,7 @@ let package = Package(
+     targets: [
+         .binaryTarget(
+             name: "EMProxy",
+-            url: "https://github.com/SideStore/em_proxy/releases/download/v0.9.3/EMProxy.xcframework.zip#Minimuxer",
+-            checksum: "3998789c38d09b55e488d46e31897affc7bbcb9c244d7a9d5b2d5cf6afd916c3"
++            path: "EMProxy.xcframework"
+         ),
+ //         .binaryTarget(
+ //             name: "EMProxy",
+diff --git a/Sources/MinimuxerImpl.swift b/Sources/MinimuxerImpl.swift
+index 4c05971..0c6a4c4 100644
+--- a/Sources/MinimuxerImpl.swift
++++ b/Sources/MinimuxerImpl.swift
+@@ -137,14 +137,14 @@ final internal class MinimuxerImpl: MinimuxerAPI {
+                 let uTunPresent = net.isUTunAvailable
+                 if !uTunPresent {
+                     debugLog("[minimuxer] minimuxer not ready: no utun interface found")
+-                    return .failure(.noVPN("No utun interface detected — LocalDevVPN is not connected"))
++                    return .failure(.noVPN("No utun interface detected — WireGuard is not connected"))
+                 }
+ 
+                 // check iKEv2 too if in lockdown mode and ios >= 26.4
+                 if self.gateway.pairingFileType != .rppairing && !net.isIKEv2IPSecAvailable {
+                     if #available(iOS 26.4, *) {
+                         debugLog("[minimuxer] minimuxer not ready: no ipsec interface (required for lockdown on iOS 26.4+)")
+-                        return .failure(.invalidVPN("utun is present but no ipsec/IKEv2 interface found — LocalDevVPN may not support the lockdown protocol on iOS 26.4+"))
++                        return .failure(.invalidVPN("utun is present but no ipsec/IKEv2 interface found — WireGuard needs a remote pairing (RPPairing) file on iOS 26.4+"))
+                     }
+                 }
+ 

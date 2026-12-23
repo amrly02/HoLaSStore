@@ -1,3 +1,22 @@
+# HoLaSStore
+
+HoLaSStore is a modified fork of [SideStore](https://github.com/SideStore/SideStore). It is not made or
+supported by the SideStore team, so please don't report its problems to them.
+
+What is different from SideStore:
+
+- It uses the App Store's WireGuard app for the on-device tunnel, because LocalDevVPN was removed from the App Store.
+- The built-in tunnel server recovers after iOS closes its socket in the background
+  (see `fork/patches/em_proxy-rebind.patch`), so refreshing should not need a force-close.
+- It has its own name, icon, bundle ID and update feed (`fork/source.json`).
+
+Installation steps are in [fork/INSTALL.md](fork/INSTALL.md). The build runs from `.github/workflows/build.yml`.
+Like SideStore, it is licensed under the AGPL-3.0 (see [LICENSE](LICENSE)).
+
+The original SideStore README follows.
+
+---
+
 # SideStore
 
 > SideStore is an *untethered, community driven* alternative app store for non-jailbroken iOS devices 

@@ -104,3 +104,6 @@ tmp
 
 scratch*.sh
 *.sh
+# HoLaSStore
+!/fork/*.md
+!/fork/*.sh

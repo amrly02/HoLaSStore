@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "name": "HoLaSStore",
+  "identifier": "com.holas.HoLaSStore",
+  "sourceURL": "https://raw.githubusercontent.com/amrly02/HoLaSStore/develop/fork/source.json",
+  "apps": [
+    {
+      "name": "HoLaSStore",
+      "bundleIdentifier": "com.holas.HoLaSStore",
+      "developerName": "amrly02, based on SideStore",
+      "iconURL": "https://raw.githubusercontent.com/amrly02/HoLaSStore/develop/fork/icon.png",
+      "tintColor": "4B45E0",
+      "localizedDescription": "Install and refresh apps on your own device with a free Apple ID.",
+      "versions": [
+        {
+          "version": "0.7.0",
+          "localizedDescription": "First version, based on SideStore 0.7.0.",
+          "date": "2026-12-23T00:00:00Z",
+          "downloadURL": "https://github.com/amrly02/HoLaSStore/releases/download/0.7.0/HoLaSStore.ipa",
+          "size": 30000000
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          { "name": "com.apple.security.application-groups" },
+          { "name": "aps-environment" },
+          { "name": "com.apple.developer.siri" }
+        ],
+        "privacy": [
+          {
+            "name": "LocalNetwork",
+            "usageDescription": "HoLaSStore can use local network access to discover services on your network."
+          }
+        ]
+      }
+    }
+  ],
+  "news": []
+}

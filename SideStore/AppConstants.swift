@@ -38,8 +38,8 @@ public enum AppConstants {
     public enum Sources {
         public static let fetchTimeout: TimeInterval  = 3.0
         public static let defaultSourcesURL           = URL(string: "https://sidestore.io/default-sources")!
-        public static let sideStoreCommunitySourceURL = URL(string: "https://sidestore.io/apps-v2.json/")!
-        public static let sideStoreFallbackIconURL    = URL(string: "https://sidestore.io/apps-v2.json/apps/sidestore/icon.png")!
+        public static let sideStoreCommunitySourceURL = URL(string: "https://raw.githubusercontent.com/amrly02/HoLaSStore/develop/fork/source.json")!
+        public static let sideStoreFallbackIconURL    = URL(string: "https://raw.githubusercontent.com/amrly02/HoLaSStore/develop/fork/icon.png")!
         public static let sideStoreWebsite            = URL(string: "https://sidestore.io")!
     }
     
@@ -139,8 +139,8 @@ public enum AppConstants {
         public static let pairingDocumentation      = URL(string: "https://docs.sidestore.io/docs/advanced/pairing-file")!
         public static let errorCodesDocumentation   = URL(string: "https://docs.sidestore.io/docs/troubleshooting/error-codes")!
         public static let sideStoreWebsite          = URL(string: "https://sidestore.io")!
-        public static let sideStoreGitHub           = URL(string: "https://github.com/SideStore")!
-        public static let sideStoreIssues           = URL(string: "https://github.com/SideStore/SideStore/issues")!
+        public static let sideStoreGitHub           = URL(string: "https://github.com/amrly02/HoLaSStore")!
+        public static let sideStoreIssues           = URL(string: "https://github.com/amrly02/HoLaSStore/issues")!
         public static let sideStoreDiscord          = URL(string: "https://discord.gg/sidestore-949183273383395328")!
     }
 

@@ -1,0 +1,222 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 4ca773d..25487a1 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -5,7 +5,7 @@ use std::{
+     net::SocketAddrV4,
+     os::raw::{c_char, c_int},
+     sync::{
+-        mpsc::{channel, Sender},
++        mpsc::{channel, Receiver, Sender, TryRecvError},
+         Mutex,
+     },
+ };
+@@ -61,6 +61,40 @@ macro_rules! base_path {
+     };
+ }
+ 
++/// True once the owner has asked the loop to stop or dropped its handle.
++fn should_stop(rx: &Receiver<()>) -> bool {
++    match rx.try_recv() {
++        Ok(_) => {
++            log_msg(1, "EMP instructed to die".to_string());
++            true
++        }
++        Err(TryRecvError::Disconnected) => {
++            log_msg(1, "Handle has been destroyed".to_string());
++            true
++        }
++        Err(TryRecvError::Empty) => false,
++    }
++}
++
++/// Binds a replacement socket, retrying until it succeeds. Returns None if told to stop.
++fn rebind(bind_addr: SocketAddrV4, rx: &Receiver<()>) -> Option<std::net::UdpSocket> {
++    loop {
++        if should_stop(rx) {
++            return None;
++        }
++        match std::net::UdpSocket::bind(bind_addr) {
++            Ok(socket) => {
++                log_msg(2, "EMP socket rebound".to_string());
++                return Some(socket);
++            }
++            Err(e) => {
++                log_msg(3, format!("EMP socket rebind error: {:?}", e));
++                std::thread::sleep(std::time::Duration::from_millis(100));
++            }
++        }
++    }
++}
++
+ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
+     // Create the handle
+     let (tx, rx) = channel();
+@@ -109,7 +143,7 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
+     );
+ 
+     // Synchronously bind socket before returning to caller
+-    let socket = match std::net::UdpSocket::bind(bind_addr) {
++    let mut socket = match std::net::UdpSocket::bind(bind_addr) {
+         Ok(s) => s,
+         Err(e) => {
+             log_msg(3, format!("EMP socket bind error: {:?}", e));
+@@ -125,6 +159,12 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
+                 Ok(_) => {}
+                 Err(e) => {
+                     log_msg(2, format!("Unable to set UDP timeout: {:?}\nRebinding to socket", e));
++                    // The dead socket must be closed first, or it can keep the port busy.
++                    drop(socket);
++                    socket = match rebind(bind_addr, &rx) {
++                        Some(s) => s,
++                        None => return,
++                    };
+                     continue;
+                 }
+             }
+@@ -191,26 +231,23 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
+                 Err(e) => match e.kind() {
+                     std::io::ErrorKind::WouldBlock => {}
+                     std::io::ErrorKind::TimedOut => {}
++                    std::io::ErrorKind::Interrupted => {}
+                     _ => {
+-                        log_msg(3, format!("Error receiving: {}", e));
++                        // iOS reclaims the sockets of suspended apps, after which they only return errors.
++                        log_msg(3, format!("Error receiving: {}\nRebinding to socket", e));
++                        drop(socket);
+                         std::thread::sleep(std::time::Duration::from_millis(10));
++                        socket = match rebind(bind_addr, &rx) {
++                            Some(s) => s,
++                            None => return,
++                        };
+                         continue;
+                     }
+                 },
+             }
+             // Die if instructed or if the handle was destroyed
+-            match rx.try_recv() {
+-                Ok(_) => {
+-                    log_msg(1, "EMP instructed to die".to_string());
+-                    return;
+-                }
+-                Err(e) => match e {
+-                    std::sync::mpsc::TryRecvError::Empty => continue,
+-                    std::sync::mpsc::TryRecvError::Disconnected => {
+-                        log_msg(1, "Handle has been destroyed".to_string());
+-                        return;
+-                    }
+-                },
++            if should_stop(&rx) {
++                return;
+             }
+         }
+     });
+diff --git a/tests/test_rebind.rs b/tests/test_rebind.rs
+new file mode 100644
+index 0000000..4622c5a
+--- /dev/null
++++ b/tests/test_rebind.rs
+@@ -0,0 +1,103 @@
++// Checks that the loopback server survives losing its socket, as happens on iOS
++// when a suspended app's sockets are reclaimed.
++
++use base64::{engine::general_purpose::STANDARD, Engine};
++use boringtun::noise::{Tunn, TunnResult};
++use boringtun::x25519::{PublicKey, StaticSecret};
++use em_proxy::start_loopback;
++use std::net::{SocketAddr, SocketAddrV4, UdpSocket};
++use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd};
++use std::sync::mpsc::channel;
++use std::time::{Duration, Instant};
++
++fn key(text: &str) -> [u8; 32] {
++    STANDARD.decode(&text[..44]).unwrap().try_into().unwrap()
++}
++
++fn free_address() -> SocketAddrV4 {
++    match UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap() {
++        SocketAddr::V4(address) => address,
++        SocketAddr::V6(_) => unreachable!(),
++    }
++}
++
++/// Replaces the server's socket with /dev/null, so every socket call on it fails.
++fn kill_server_socket(address: SocketAddrV4) {
++    let dev_null = std::fs::File::open("/dev/null").unwrap();
++    for fd in 3..1024 {
++        if unsafe { libc::fcntl(fd, libc::F_GETFD) } == -1 {
++            continue;
++        }
++        let candidate = unsafe { UdpSocket::from_raw_fd(fd) };
++        let matches = candidate.local_addr().ok() == Some(SocketAddr::V4(address));
++        let fd = candidate.into_raw_fd(); // Not ours to close.
++        if matches {
++            assert!(unsafe { libc::dup2(dev_null.as_raw_fd(), fd) } >= 0);
++            return;
++        }
++    }
++    panic!("server socket not found");
++}
++
++/// Starts a new WireGuard session and reports whether the server answers.
++fn handshake_succeeds(server: SocketAddrV4) -> bool {
++    let private = StaticSecret::from(key(include_str!("../keys/client_privatekey")));
++    let public = PublicKey::from(key(include_str!("../keys/server_publickey_client")));
++    let mut client = Tunn::new(private, public, None, None, 1, None);
++    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
++    socket.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
++
++    let mut out = [0_u8; 2048];
++    let TunnResult::WriteToNetwork(request) = client.format_handshake_initiation(&mut out, true) else {
++        panic!("client could not create a handshake");
++    };
++    if socket.send_to(request, server).is_err() {
++        return false;
++    }
++    let mut reply = [0_u8; 2048];
++    match socket.recv_from(&mut reply) {
++        Ok((size, _)) => {
++            let mut out = [0_u8; 2048];
++            matches!(
++                client.decapsulate(None, &reply[..size], &mut out),
++                TunnResult::WriteToNetwork(_)
++            )
++        }
++        Err(_) => false,
++    }
++}
++
++fn wait_for_handshake(server: SocketAddrV4) -> bool {
++    let deadline = Instant::now() + Duration::from_secs(5);
++    while Instant::now() < deadline {
++        if handshake_succeeds(server) {
++            return true;
++        }
++        std::thread::sleep(Duration::from_millis(50));
++    }
++    false
++}
++
++// One test, because it swaps process-wide file descriptors.
++#[test]
++fn recovers_after_socket_is_reclaimed_and_still_stops() {
++    let address = free_address();
++    let mut handle = start_loopback(address).ok().expect("server should start");
++    assert!(wait_for_handshake(address), "no answer before the socket died");
++
++    kill_server_socket(address);
++    assert!(wait_for_handshake(address), "no answer after the socket died");
++
++    // Stopping must work even while the server cannot get its port back.
++    kill_server_socket(address);
++    let blocker = UdpSocket::bind(address);
++    handle.sender.send(()).unwrap();
++    let thread = handle.join_handle.take().unwrap();
++    let (done, finished) = channel();
++    std::thread::spawn(move || {
++        thread.join().unwrap();
++        done.send(()).unwrap();
++    });
++    assert!(finished.recv_timeout(Duration::from_secs(5)).is_ok(), "stop hung");
++    drop(blocker);
++}

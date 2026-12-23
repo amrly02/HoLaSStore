@@ -1,0 +1,89 @@
+name: Build
+
+on:
+  push:
+    branches: [develop]
+    paths-ignore: ['**.md', 'fork/source.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tunnel:
+    name: Tunnel server
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: out
+          key: emproxy-${{ hashFiles('fork/build-emproxy.sh', 'fork/patches/em_proxy-rebind.patch') }}
+      - name: Test and build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash fork/build-emproxy.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EMProxy
+          path: out
+
+  app:
+    name: App
+    needs: tunnel
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: EMProxy
+          path: Dependencies/minimuxer
+
+      - name: Use the patched tunnel server
+        run: git -C Dependencies/minimuxer apply "$PWD/fork/patches/minimuxer.patch"
+
+      - run: brew install ldid xcbeautify
+
+      - uses: maxim-lobanov/setup-xcode@v1.7.0
+        with:
+          xcode-version: "27.2"
+
+      - name: Build
+        run: python3 scripts/ci/workflow.py build
+
+      - name: Check the IPA
+        run: |
+          mv SideStore.ipa HoLaSStore.ipa
+          unzip -q HoLaSStore.ipa -d check
+          APP=check/Payload/SideStore.app
+          test "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" = com.holas.HoLaSStore
+          test "$(plutil -extract CFBundleDisplayName raw "$APP/Info.plist")" = HoLaSStore
+          test -f "$APP/HoLaSStore.conf"
+          test -f "$APP/SideBackup.ipa"
+          ldid -e "$APP/SideStore" > app-entitlements.plist
+          grep -q group.com.holas.HoLaSStore app-entitlements.plist
+          ldid -e "$APP/PlugIns/AltWidgetExtension.appex/AltWidgetExtension" > widget-entitlements.plist
+          grep -q group.com.holas.HoLaSStore widget-entitlements.plist
+          grep -aq "EMP socket rebound" "$APP/SideStore"
+          shasum -a 256 HoLaSStore.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HoLaSStore
+          path: HoLaSStore.ipa
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: build-log
+          path: build/logs
