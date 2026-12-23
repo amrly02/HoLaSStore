@@ -1,5 +1,5 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index 4ca773d..25487a1 100644
+index 4ca773d..c54457b 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -5,7 +5,7 @@ use std::{
@@ -11,7 +11,7 @@ index 4ca773d..25487a1 100644
          Mutex,
      },
  };
-@@ -61,6 +61,40 @@ macro_rules! base_path {
+@@ -61,6 +61,47 @@ macro_rules! base_path {
      };
  }
  
@@ -30,8 +30,15 @@ index 4ca773d..25487a1 100644
 +    }
 +}
 +
-+/// Binds a replacement socket, retrying until it succeeds. Returns None if told to stop.
-+fn rebind(bind_addr: SocketAddrV4, rx: &Receiver<()>) -> Option<std::net::UdpSocket> {
++/// Replaces a dead socket, retrying until it succeeds. Returns None if told to stop.
++fn rebind(
++    dead: std::net::UdpSocket,
++    bind_addr: SocketAddrV4,
++    rx: &Receiver<()>,
++) -> Option<std::net::UdpSocket> {
++    // Let the system finish tearing the socket down, then close it to free the port.
++    std::thread::sleep(std::time::Duration::from_millis(10));
++    drop(dead);
 +    loop {
 +        if should_stop(rx) {
 +            return None;
@@ -52,7 +59,7 @@ index 4ca773d..25487a1 100644
  pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
      // Create the handle
      let (tx, rx) = channel();
-@@ -109,7 +143,7 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
+@@ -109,7 +150,7 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
      );
  
      // Synchronously bind socket before returning to caller
@@ -61,31 +68,28 @@ index 4ca773d..25487a1 100644
          Ok(s) => s,
          Err(e) => {
              log_msg(3, format!("EMP socket bind error: {:?}", e));
-@@ -125,6 +159,12 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
+@@ -125,6 +166,10 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
                  Ok(_) => {}
                  Err(e) => {
                      log_msg(2, format!("Unable to set UDP timeout: {:?}\nRebinding to socket", e));
-+                    // The dead socket must be closed first, or it can keep the port busy.
-+                    drop(socket);
-+                    socket = match rebind(bind_addr, &rx) {
++                    socket = match rebind(socket, bind_addr, &rx) {
 +                        Some(s) => s,
 +                        None => return,
 +                    };
                      continue;
                  }
              }
-@@ -191,26 +231,23 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
+@@ -191,26 +236,21 @@ pub fn start_loopback(bind_addr: SocketAddrV4) -> Result<ProxyHandle, c_int> {
                  Err(e) => match e.kind() {
                      std::io::ErrorKind::WouldBlock => {}
                      std::io::ErrorKind::TimedOut => {}
 +                    std::io::ErrorKind::Interrupted => {}
                      _ => {
 -                        log_msg(3, format!("Error receiving: {}", e));
+-                        std::thread::sleep(std::time::Duration::from_millis(10));
 +                        // iOS reclaims the sockets of suspended apps, after which they only return errors.
 +                        log_msg(3, format!("Error receiving: {}\nRebinding to socket", e));
-+                        drop(socket);
-                         std::thread::sleep(std::time::Duration::from_millis(10));
-+                        socket = match rebind(bind_addr, &rx) {
++                        socket = match rebind(socket, bind_addr, &rx) {
 +                            Some(s) => s,
 +                            None => return,
 +                        };
