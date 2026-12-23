@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, 'ci-*']
     paths-ignore: ['**.md', 'fork/source.json']
   workflow_dispatch:
 
@@ -14,24 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Runs on Linux so that mistakes show up before waiting for a Mac.
   tunnel:
-    name: Tunnel server
-    runs-on: macos-latest
-    timeout-minutes: 20
+    name: Tunnel test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
-        id: cache
-        with:
-          path: out
-          key: emproxy-${{ hashFiles('fork/build-emproxy.sh', 'fork/patches/em_proxy-rebind.patch') }}
-      - name: Test and build
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: bash fork/build-emproxy.sh out
-      - uses: actions/upload-artifact@v7
-        with:
-          name: EMProxy
-          path: out
+      - run: bash fork/build-emproxy.sh
 
   app:
     name: App
@@ -43,11 +33,6 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: actions/download-artifact@v7
-        with:
-          name: EMProxy
-          path: Dependencies/minimuxer
-
       - name: Use the patched tunnel server
         run: git -C Dependencies/minimuxer apply "$PWD/fork/patches/minimuxer.patch"
 
@@ -56,6 +41,22 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
           xcode-version: "27.2"
+
+      - uses: actions/cache@v6
+        id: emproxy
+        with:
+          path: Dependencies/minimuxer/EMProxy.xcframework
+          key: emproxy-${{ hashFiles('fork/build-emproxy.sh', 'fork/patches/em_proxy-rebind.patch') }}
+
+      - name: Build the tunnel server
+        if: steps.emproxy.outputs.cache-hit != 'true'
+        run: |
+          if ! command -v rustup > /dev/null; then
+            brew install rustup
+            export PATH="$(brew --prefix rustup)/bin:$PATH"
+            rustup default stable
+          fi
+          bash fork/build-emproxy.sh Dependencies/minimuxer
 
       - name: Build
         run: python3 scripts/ci/workflow.py build
