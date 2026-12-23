@@ -87,3 +87,37 @@ jobs:
         with:
           name: build-log
           path: build/logs
+
+  prerelease:
+    name: Publish pre-release
+    needs: app
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: HoLaSStore
+
+      # One rolling pre-release, always holding the newest successful build.
+      - name: Replace the beta pre-release
+        run: |
+          if gh release view beta > /dev/null 2>&1; then
+            gh release delete beta --cleanup-tag --yes
+          fi
+          cat > notes.md <<EOF
+          Test build from commit ${GITHUB_SHA::7}. It may have bugs.
+
+          Install steps: https://github.com/$GITHUB_REPOSITORY/blob/develop/fork/INSTALL.md
+
+          Based on [SideStore](https://github.com/SideStore/SideStore), but not made or supported by the SideStore team.
+
+          SHA-256: \`$(sha256sum HoLaSStore.ipa | cut -d' ' -f1)\`
+          EOF
+          gh release create beta HoLaSStore.ipa --prerelease --target "$GITHUB_SHA" \
+            --title "HoLaSStore beta (build $GITHUB_RUN_NUMBER)" --notes-file notes.md

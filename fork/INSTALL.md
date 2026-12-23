@@ -3,7 +3,7 @@
 You need a Windows PC, Mac or Linux computer once. After that, the iPhone can refresh the app itself.
 Consider using a spare Apple ID, because sign-in uses Apple services in an unofficial way.
 
-1. Download `HoLaSStore.ipa` from the latest successful run on the Actions page (unzip the artifact).
+1. Download `HoLaSStore.ipa` from the beta pre-release on the [Releases page](https://github.com/amrly02/HoLaSStore/releases).
 2. Install it from the computer with a sideloading tool that accepts any IPA, signed with your Apple ID.
 3. On the iPhone, trust your Apple ID in Settings > General > VPN & Device Management. On iOS 16 or later,
    also turn on Developer Mode in Settings > Privacy & Security.
