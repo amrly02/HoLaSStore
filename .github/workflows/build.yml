@@ -26,7 +26,7 @@ jobs:
   app:
     name: App
     needs: tunnel
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -40,7 +40,7 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
-          xcode-version: "27.2"
+          xcode-version: latest-stable
 
       - uses: actions/cache@v6
         id: emproxy
@@ -50,13 +50,7 @@ jobs:
 
       - name: Build the tunnel server
         if: steps.emproxy.outputs.cache-hit != 'true'
-        run: |
-          if ! command -v rustup > /dev/null; then
-            brew install rustup
-            export PATH="$(brew --prefix rustup)/bin:$PATH"
-            rustup default stable
-          fi
-          bash fork/build-emproxy.sh Dependencies/minimuxer
+        run: bash fork/build-emproxy.sh Dependencies/minimuxer
 
       - name: Build
         run: python3 scripts/ci/workflow.py build
