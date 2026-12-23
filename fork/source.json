@@ -17,14 +17,20 @@
           "localizedDescription": "First version, based on SideStore 0.7.0.",
           "date": "2026-12-23T00:00:00Z",
           "downloadURL": "https://github.com/amrly02/HoLaSStore/releases/download/beta/HoLaSStore.ipa",
-          "size": 30000000
+          "size": 29541443
         }
       ],
       "appPermissions": {
         "entitlements": [
-          { "name": "com.apple.security.application-groups" },
-          { "name": "aps-environment" },
-          { "name": "com.apple.developer.siri" }
+          {
+            "name": "com.apple.security.application-groups"
+          },
+          {
+            "name": "aps-environment"
+          },
+          {
+            "name": "com.apple.developer.siri"
+          }
         ],
         "privacy": [
           {

@@ -1,8 +1,10 @@
 name: Build
 
+# Pushes build only in the private HoLaSStore-build copy (branches named ci-*), because
+# this public repository can wait a long time for a Mac. It can still be started by hand here.
 on:
   push:
-    branches: [develop, 'ci-*']
+    branches: ['ci-*']
     paths-ignore: ['**.md', 'fork/source.json']
   workflow_dispatch:
 
